@@ -6,6 +6,7 @@
 
 ```console
 zig build test                         # unit tests
+prek run -a                            # zig fmt and tidy; `prek install` runs them on commit
 zig build bench                        # native perf
 zig build wasm                         # web/fluids.wasm
 ./web/bundle.sh                        # web/dist/index.html with the wasm inlined

@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.24"
-      - run: zig fmt --check src build.zig
+      - uses: j178/prek-action@v3.1.3
       - run: zig build test
       - run: zig build wasm
       - name: parity (bit-exact + tolerance)
