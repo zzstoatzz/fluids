@@ -106,22 +106,22 @@ pub fn init(allocator: Allocator, n: usize, domain: Domain, params: Params, seed
 
 /// allocate a sim with zeroed particles; callers fill x/y/vx/vy/radius/mass.
 pub fn initEmpty(allocator: Allocator, n: usize, domain: Domain, params: Params, jitter: JitterSource) !Sim {
-    const sim: Sim = .{
+    var sim: Sim = .{
         .allocator = allocator,
         .n = n,
-        .x = try allocator.alloc(f64, n),
-        .y = try allocator.alloc(f64, n),
-        .vx = try allocator.alloc(f64, n),
-        .vy = try allocator.alloc(f64, n),
-        .density = try allocator.alloc(f64, n),
-        .pressure = try allocator.alloc(f64, n),
-        .fx = try allocator.alloc(f64, n),
-        .fy = try allocator.alloc(f64, n),
-        .mass = try allocator.alloc(f64, n),
-        .radius = try allocator.alloc(f64, n),
-        .ax = try allocator.alloc(f64, n),
-        .ay = try allocator.alloc(f64, n),
-        .nbr_start = try allocator.alloc(u32, n + 1),
+        .x = &.{},
+        .y = &.{},
+        .vx = &.{},
+        .vy = &.{},
+        .density = &.{},
+        .pressure = &.{},
+        .fx = &.{},
+        .fy = &.{},
+        .mass = &.{},
+        .radius = &.{},
+        .ax = &.{},
+        .ay = &.{},
+        .nbr_start = &.{},
         .dt = params.dt,
         .rho0 = params.rho0,
         .nu = params.nu,
@@ -134,6 +134,9 @@ pub fn initEmpty(allocator: Allocator, n: usize, domain: Domain, params: Params,
         .grid = Grid.init(params.interaction_radius),
         .jitter = jitter,
     };
+    errdefer sim.deinit();
+    for ([_]*[]f64{ &sim.x, &sim.y, &sim.vx, &sim.vy, &sim.density, &sim.pressure, &sim.fx, &sim.fy, &sim.mass, &sim.radius, &sim.ax, &sim.ay }) |s| s.* = try allocator.alloc(f64, n);
+    sim.nbr_start = try allocator.alloc(u32, n + 1);
     for ([_][]f64{ sim.x, sim.y, sim.vx, sim.vy, sim.pressure, sim.fx, sim.fy, sim.mass, sim.radius }) |s| @memset(s, 0);
     @memset(sim.density, params.rho0);
     @memset(sim.nbr_start, 0);

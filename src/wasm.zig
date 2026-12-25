@@ -1,10 +1,11 @@
 //! wasm entry point. js owns the canvas + input; zig owns the sim and hands
 //! back pointers into linear memory for positions and palette indices.
 const std = @import("std");
+const builtin = @import("builtin");
 const Sim = @import("Sim.zig");
 const color = @import("color.zig");
 
-const allocator = std.heap.wasm_allocator;
+const allocator = if (builtin.is_test) std.testing.allocator else std.heap.wasm_allocator;
 
 var sim: ?Sim = null;
 var params: Sim.Params = .{};
@@ -14,15 +15,32 @@ var stats: Sim.Stats = .{ .mean_pressure = 0, .std_pressure = 0 };
 var pos: []f32 = &.{};
 
 export fn init(n: u32, domain_x: f64, domain_y: f64, seed: u32) bool {
+    clear();
+    create(allocator, n, .{ .x = domain_x, .y = domain_y }, seed) catch return false;
+    return true;
+}
+
+fn create(gpa: std.mem.Allocator, n: u32, domain: Sim.Domain, seed: u32) !void {
+    var new_sim = try Sim.init(gpa, n, domain, params, seed);
+    errdefer new_sim.deinit();
+    const new_colors = try gpa.alloc(u8, n);
+    errdefer gpa.free(new_colors);
+    const new_pos = try gpa.alloc(f32, n * 2);
+    @memset(new_colors, 128);
+    sim = new_sim;
+    colors = new_colors;
+    pos = new_pos;
+    syncPositions();
+}
+
+/// leaves nothing pointing at freed memory, so a failed `init` can be retried
+fn clear() void {
     if (sim) |*s| s.deinit();
     allocator.free(colors);
     allocator.free(pos);
-    sim = Sim.init(allocator, n, .{ .x = domain_x, .y = domain_y }, params, seed) catch return false;
-    colors = allocator.alloc(u8, n) catch return false;
-    pos = allocator.alloc(f32, n * 2) catch return false;
-    @memset(colors, 128);
-    syncPositions();
-    return true;
+    sim = null;
+    colors = &.{};
+    pos = &.{};
 }
 
 export fn step(steps: u32, gravity: f64, pressure_multiplier: f64) bool {
@@ -89,4 +107,24 @@ export fn getParam(which: u32) f64 {
         7 => s.grid.cell_size,
         else => 0,
     };
+}
+
+test "a failed init leaves nothing behind and can be retried" {
+    defer clear();
+    const domain: Sim.Domain = .{ .x = 10, .y = 10 };
+    var fail_index: usize = 0;
+    while (true) : (fail_index += 1) {
+        try std.testing.expect(init(8, domain.x, domain.y, 1));
+        clear();
+        var failing: std.testing.FailingAllocator = .init(allocator, .{ .fail_index = fail_index });
+        create(failing.allocator(), 8, domain, 1) catch |err| switch (err) {
+            error.OutOfMemory => {
+                try std.testing.expect(sim == null);
+                try std.testing.expect(!step(1, 0, 1));
+                continue;
+            },
+        };
+        break;
+    }
+    try std.testing.expect(fail_index > 0);
 }
